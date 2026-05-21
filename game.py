@@ -1,12 +1,14 @@
-from board import Board
-
 import json
 import re
+
+from board import Board
+from rule import Rule
 
 
 class Game:
     def __init__(self):
-        self.board = Board()
+        self.rule = Rule()
+        self.board = Board(self.rule)
         self.board.set_up_board()
         self.current_player = "white"
         self.moves_list = []
@@ -38,7 +40,7 @@ class Game:
                 print("Enter move (e.g. Be5, Nc3)")
                 continue
 
-            match move:   
+            match move:
                 case "quit" | "exit":
                     exit()
 
@@ -53,11 +55,11 @@ class Game:
                 case "help":
                     print("Possible commands: chess move, save, load, quit, exit, help")
 
-                case "o-o" | "0-0": # King side
+                case "o-o" | "0-0":  # King side
                     if self.board.castling("king", self.current_player):
                         break
-                
-                case "o-o-o" | "0-0-0": # Queen side
+
+                case "o-o-o" | "0-0-0":  # Queen side
                     if self.board.castling("queen", self.current_player):
                         break
 
@@ -65,12 +67,29 @@ class Game:
                     chess_move_pattern = r"^[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8][+#]?$"
 
                     if not re.match(chess_move_pattern, move):
-                        print("Not a valid chess move or command, type help for command list")
+                        print(
+                            "Not a valid chess move or command, type help for command list"
+                        )
                         continue
 
                     if self.board.move_piece(move, self.current_player):
                         self.moves_list.append(move)
                         break
+
+    def play(self):
+        while True:
+            self.board.print_board()
+            self.handle_input()
+
+            self.current_player = "white" if self.current_player == "black" else "black"
+            if self.rule.is_in_check(self.current_player, self.board.grid):
+                if not self.rule.has_legal_moves(self.current_player, self.board.grid):
+                    winner = "white" if self.current_player == "black" else "black"
+                    print(f"checkmate {winner} wins")
+                    break
+
+                else:
+                    print(f"Check! {self.current_player} is under attack")
 
 
 """"
@@ -79,19 +98,3 @@ B -> bishop
 e -> col[4]
 5 -> row[4]
 """
-
-game = Game()
-
-while True:
-    game.board.print_board()
-    game.handle_input()
-
-    game.current_player = "white" if game.current_player == "black" else "black"
-
-    if game.board.is_in_check(game.current_player):
-        if not game.board.has_legal_moves(game.current_player):
-            winner = "white" if game.current_player == "black" else "black"
-            print(f"checkmate {winner} wins")
-
-        else:
-            print(f"Check! {game.current_player} is under attack")

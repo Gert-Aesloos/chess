@@ -1,9 +1,10 @@
-from piece import Pawn, Rook, Knight, Bishop, Queen, King
+from piece import Bishop, King, Knight, Pawn, Queen, Rook
 
 
 class Board:
-    def __init__(self):
+    def __init__(self, rule):
         self.grid = [[None] * 8 for _ in range(8)]
+        self.rule = rule
 
     def set_up_board(self):
         back_row_classes = [Rook, Knight, Bishop, Queen, King, Bishop, Knight, Rook]
@@ -53,7 +54,8 @@ class Board:
         symbol_map = UNICODE_MAP
 
         # ─ ┌ ┐ │ ├ ┤ ┬ ┴ ┼ └ ┘"
-        print("┌────┬────┬────┬────┬────┬────┬────┬────┐")
+        print("    a    b    c    d    e    f    g    h   ")
+        print("  ┌────┬────┬────┬────┬────┬────┬────┬────┐")
         for i in range(8):
             line = ""
             for j in range(8):
@@ -65,10 +67,11 @@ class Board:
                     id = "  "
 
                 line += f"│ {id} "
-            print(f"{line}│")
+            print(f"{8 - i} {line}│ {8 - i}")
             if i < 7:
-                print("├────┼────┼────┼────┼────┼────┼────┼────┤")
-        print("└────┴────┴────┴────┴────┴────┴────┴────┘")
+                print("  ├────┼────┼────┼────┼────┼────┼────┼────┤")
+        print("  └────┴────┴────┴────┴────┴────┴────┴────┘")
+        print("    a    b    c    d    e    f    g    h   ")
 
     def move_piece(self, move, current_player):
         piece = move[0]
@@ -122,7 +125,9 @@ class Board:
                     if pos_piece.is_valid_move(
                         start=(r, c), destination=(dest_row, dest_col), grid=self.grid
                     ):
-                        if not self.is_move_safe((r,c),(dest_row,dest_col),current_player):
+                        if not self.rule.is_move_safe(
+                            (r, c), (dest_row, dest_col), current_player, self.grid
+                        ):
                             print("Illegal move leaves king in check")
                         start_square = (r, c)
                         break
@@ -142,7 +147,7 @@ class Board:
         else:
             print("invalid")
             return False
-        
+
     def castling(self, side, color):
         row = 7 if color == "white" else 0
 
@@ -155,27 +160,25 @@ class Board:
                 self.grid[row][6] = king
                 self.grid[row][4] = None
 
-
                 rook.has_moved = True
                 self.grid[row][5] = rook
                 self.grid[row][7] = None
 
                 return True
-            
-        elif side =="queen":
+
+        elif side == "queen":
             rook = self.grid[row][0]
             if self.can_castle(row, 4, 0, side):
                 king.has_moved = True
                 self.grid[row][2] = king
                 self.grid[row][4] = None
 
-
                 rook.has_moved = True
                 self.grid[row][3] = rook
                 self.grid[row][0] = None
 
                 return True
-        
+
         print("Can't castle")
         return False
 
@@ -187,70 +190,20 @@ class Board:
             return False
         if not rook or rook.has_moved:
             return False
-        
+
         step = 1 if rook_col > king_col else -1
-        for col in range(king_col+step, rook_col, step):
+        for col in range(king_col + step, rook_col, step):
             if self.grid[row][col] is not None:
                 return False
-        
+
+        enemy_color = "black" if king.color == "white" else "white"
+        squares_to_test = [king_col, king_col + step, king_col + (2 * step)]
+
+        for col in squares_to_test:
+            if self.rule.is_square_attacked(row, col, enemy_color, self.grid):
+                return False
+
         return True
-    
-    def is_square_attacked(self, target_row, target_col, attacker_color):
-        for r in range(8):
-            for c in range(8):
-                piece = self.grid[r][c]
-
-                if piece and piece.color == attacker_color:
-
-                    if piece.name == "Pawn":
-                        direction = 1 if attacker_color == "black" else -1
-                        if target_row == r + direction and abs(target_col-c) == 1:
-                            return True
-                        continue
-                    
-                    if piece.is_valid_move(start=(r,c), destination=(target_row,target_col),grid=self.grid):
-                        return True
-        return False
-    
-    def is_in_check(self,color):
-        enemy_color = "white" if color == "black" else "black"
-
-        for r in range(8):
-            for c in range(8):
-                piece = self.grid[r][c]
-                if piece and piece.name == "King" and piece.color == color:
-                    return self.is_square_attacked(r,c,enemy_color)
-        return False
-    
-    def is_move_safe(self, start, destination, color):
-        start_r, start_c = start
-        dest_r, dest_c = destination
-
-        moving_piece = self.grid[start_r][start_c]
-        target_square = self.grid[dest_r][dest_c]
-
-        self.grid[dest_r][dest_c] = moving_piece
-        self.grid[start_r][start_c] = None
-
-        king_safe = not self.is_in_check(color)
-
-        self.grid[start_r][start_c] = moving_piece
-        self.grid[dest_r][dest_c] = target_square
-
-        return king_safe
-    
-    def has_legal_moves(self, color):
-        for r in range(8):
-            for c in range(8):
-                piece = self.grid[r][c]
-
-                if piece and piece.color == color:
-                    for dest_r in range(8):
-                        for dest_c in range(8):
-                            if piece.is_valid_move(start=(r,c), destination=(dest_r, dest_c), grid=self.grid):
-                                if self.is_move_safe((r,c),(dest_r,dest_c),color):
-                                    return True
-        return False
 
     def serialize_grid(self):
         serialized_grid = []
@@ -267,7 +220,7 @@ class Board:
                         {
                             "type": type(piece).__name__,
                             "color": piece.color,
-                            "has_moved": piece.has_moved
+                            "has_moved": piece.has_moved,
                         }
                     )
             serialized_grid.append(row_data)
@@ -296,7 +249,9 @@ class Board:
                     piece_has_moved = piece_data["has_moved"]
 
                     piece_class = class_map[piece_type]
-                    self.grid[r][c] = piece_class(color=piece_color, has_moved=piece_has_moved)
+                    self.grid[r][c] = piece_class(
+                        color=piece_color, has_moved=piece_has_moved
+                    )
 
 
 """
